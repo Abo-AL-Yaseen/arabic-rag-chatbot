@@ -1,0 +1,72 @@
+# Local environments and editor settings
+.venv/
+venv/
+env/
+.vscode/
+.idea/
+
+# Datasets, embeddings, and local Qdrant storage
+data/
+qdrant_db/
+qdrant_storage/
+.qdrant/
+*.npy
+*.npz
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+
+# Downloaded models and caches
+models/
+checkpoints/
+.cache/
+cache/
+hf_cache/
+huggingface/
+.huggingface/
+*.safetensors
+*.pt
+*.pth
+*.onnx
+pytorch_model*.bin
+
+# Python and Jupyter generated files
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# Environment files, credentials, and private keys
+.env
+.env.*
+*.env
+*.env.*
+.envrc
+.secrets/
+secrets/
+credentials/
+credentials*.json
+client_secret*.json
+service_account*.json
+service-account*.json
+secrets.*
+api_key*
+api-key*
+*token*.json
+*token*.txt
+*.pem
+*.key
+.netrc
+.pypirc
+
+# Local logs and operating system files
+*.log
+.DS_Store
+Thumbs.db

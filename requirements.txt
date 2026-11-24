@@ -1,0 +1,11 @@
+# Direct notebook dependencies, pinned to the existing environment.
+datasets==5.2.0
+matplotlib==3.11.2
+numpy==2.4.6
+qdrant-client==1.20.0
+scikit-learn==1.9.1
+sentence-transformers==6.3.0
+transformers==5.23.0
+
+# Kernel for running the notebooks in a notebook editor.
+ipykernel==7.4.0
