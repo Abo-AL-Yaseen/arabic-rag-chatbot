@@ -1,13 +1,27 @@
+from app.services.models import load_models
+from app.services.retrieval import connect_qdrant
 from app.services.rag import rag_pipeline
-from app.config import settings
 
 
 if __name__ == "__main__":
-    answer = rag_pipeline("ما هي عاصمة الأردن؟")
-    print(answer)
-    print(settings.embedding_model)
-    print(settings.llm_model)
-    print(settings.collection_name)
-    print(settings.top_k)
-    print(type(settings.top_k))
-    print(settings.qdrant_path)
+
+    model_e5, tokenizer, model = load_models()
+
+    client = connect_qdrant()
+
+    try:
+        question = "ما هي أعلى قمة جبلية في الأردن؟"
+
+        answer = rag_pipeline(
+            question,
+            model_e5,
+            tokenizer,
+            model,
+            client
+        )
+
+        print("Question:", question)
+        print("Answer:", answer)
+
+    finally:
+        client.close()
