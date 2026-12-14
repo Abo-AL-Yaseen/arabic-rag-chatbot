@@ -9,3 +9,11 @@ class QueryRequest(BaseModel):
 
 class QueryResponse(BaseModel):
     answer: str
+
+class IngestRequest(BaseModel):
+    text: str = Field(min_length=1)
+
+
+class IngestResponse(BaseModel):
+    status: str
+    chunks_added: int     

@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Request, HTTPException
-
+from app.api.schemas import IngestRequest, IngestResponse
+from app.services.ingestion import ingest_text
 from app.api.schemas import (
     HealthResponse,
     QueryRequest,
@@ -66,3 +67,36 @@ def query(data: QueryRequest, request: Request) -> QueryResponse:
         )
 
     return QueryResponse(answer=answer)
+
+@router.post("/ingest")
+def ingest(data: IngestRequest, request: Request) -> IngestResponse:
+
+    text = data.text.strip()
+
+    if not text:
+        raise HTTPException(
+            status_code=422,
+            detail="Text cannot be empty"
+        )
+
+    state = request.app.state
+
+    try:
+        chunks_added = ingest_text(
+            text,
+            state.model_e5,
+            state.client
+        )
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to ingest text"
+        )
+
+    return IngestResponse(
+        status="success",
+        chunks_added=chunks_added
+    )    
+
+   
