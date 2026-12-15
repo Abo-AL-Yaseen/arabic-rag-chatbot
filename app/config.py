@@ -1,5 +1,5 @@
 from pathlib import Path
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,6 +25,8 @@ class Settings(BaseSettings):
 
     # Generation
     max_new_tokens: int = Field(default=100, gt=0)
+    
+    api_key: SecretStr = Field(min_length=32)
 
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",

@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Request, HTTPException
+from fastapi import APIRouter, Request, HTTPException, Depends
+
+from app.core.security import verify_api_key
 from app.api.schemas import IngestRequest, IngestResponse
 from app.services.ingestion import ingest_text
 from app.api.schemas import (
@@ -38,7 +40,7 @@ def health(request: Request) -> HealthResponse:
     return HealthResponse(status="healthy")
 
 
-@router.post("/query")
+@router.post("/query", dependencies=[Depends(verify_api_key)])
 def query(data: QueryRequest, request: Request) -> QueryResponse:
 
     question = data.question.strip()
@@ -68,7 +70,7 @@ def query(data: QueryRequest, request: Request) -> QueryResponse:
 
     return QueryResponse(answer=answer)
 
-@router.post("/ingest")
+@router.post("/ingest", dependencies=[Depends(verify_api_key)])
 def ingest(data: IngestRequest, request: Request) -> IngestResponse:
 
     text = data.text.strip()
