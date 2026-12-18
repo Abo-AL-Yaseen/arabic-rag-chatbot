@@ -248,15 +248,44 @@ A successful evaluation of a larger model would be required to quantify its impa
 
 ## Running the Project
 
-Install the required dependencies:
+Use Python 3.11. Install the CPU build of PyTorch first, then install the project dependencies.
 
 ```bash
-pip install -r requirements.txt
+python -m pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -r requirements.txt
 ```
 
-Run the Jupyter notebooks in their corresponding order, starting with dataset exploration and preprocessing, followed by embedding generation, Qdrant indexing, retrieval, answer generation, and evaluation.
+### Configure the application
 
-The local Qdrant database must be available or recreated using the indexing notebook before running the RAG pipeline.
+Copy `.env.example` to `.env` and set `API_KEY` to a secret of at least 32 characters. Generate a key with `python -c "import secrets; print(secrets.token_hex(32))"`. Keep `.env` local.
+
+### Prepare the database
+
+If you already have a local Qdrant database, set `QDRANT_PATH` to its directory and `COLLECTION_NAME` to the collection inside it. The defaults are `data/qdrant_db` and `arabic_rag`. Keep the whole directory when copying or backing up a database and stop the API or notebook that has it open first.
+
+For a fresh clone, prepare the ARCD index from the repository root after configuring `.env`.
+
+```bash
+python -m scripts.init_db
+```
+
+The initializer downloads ARCD and multilingual E5, applies the notebook's Arabic normalization, deduplicates the training and validation contexts, chunks long passages, and stores normalized embeddings in the configured Qdrant collection. With the defaults it produces the original 465 passages. It requires an unused database path. Choose a new `QDRANT_PATH` if you want to rebuild while keeping an existing database.
+
+To revisit the original experiments, run the numbered notebooks in order. Update the local paths in the notebooks for your machine and close any notebook Qdrant client before launching the API.
+
+### Run with Docker Compose
+
+Install Docker with support for Linux containers and the Compose plugin. Prepare the database on the host or use an existing one before starting the container.
+
+```bash
+docker compose up --build -d
+docker compose logs -f app
+curl http://localhost:8000/health
+```
+
+Compose publishes the API on `127.0.0.1:8000`. It reads settings from the shell or `.env` and mounts the host directory configured by `QDRANT_PATH` at `/app/data/qdrant_db`. Ingestion writes into that host directory. The named `hf_cache` volume retains model downloads across container restarts and rebuilds.
+
+Allow time, internet access, and sufficient disk space and RAM for the first model download and CPU inference. The API runs with one worker because local Qdrant locks its storage directory. Close local API and notebook processes that use the same database before starting Compose. Stop the service with `docker compose down`. Keep the cache volume by omitting `--volumes`.
 
 ## Learning Outcomes
 

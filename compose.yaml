@@ -1,0 +1,33 @@
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      API_KEY: "${API_KEY:?Set API_KEY in .env or your shell}"
+      EMBEDDING_MODEL: "${EMBEDDING_MODEL:-intfloat/multilingual-e5-small}"
+      LLM_MODEL: "${LLM_MODEL:-Qwen/Qwen2.5-0.5B-Instruct}"
+      QDRANT_PATH: /app/data/qdrant_db
+      COLLECTION_NAME: "${COLLECTION_NAME:-arabic_rag}"
+      TOP_K: "${TOP_K:-3}"
+      CHUNK_SIZE: "${CHUNK_SIZE:-400}"
+      CHUNK_OVERLAP: "${CHUNK_OVERLAP:-50}"
+      MAX_NEW_TOKENS: "${MAX_NEW_TOKENS:-100}"
+      HF_HOME: /opt/huggingface
+    volumes:
+      - type: bind
+        source: "${QDRANT_PATH:-./data/qdrant_db}"
+        target: /app/data/qdrant_db
+        bind:
+          create_host_path: false
+      - hf_cache:/opt/huggingface
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=4).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10m
+    stop_grace_period: 1m
+
+volumes:
+  hf_cache:

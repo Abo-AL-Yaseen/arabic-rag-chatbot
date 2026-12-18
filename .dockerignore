@@ -1,0 +1,5 @@
+# Include only the Python API and its runtime dependencies in the build context.
+**
+!Dockerfile
+!requirements-runtime.txt
+!app/**/*.py
