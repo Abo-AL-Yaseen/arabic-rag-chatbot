@@ -32,11 +32,26 @@ Qwen2.5-0.5B-Instruct
 Generated Arabic Answer
 ```
 
-The system retrieves relevant information from a local knowledge base and provides it to a language model to generate context-based answers without retraining or updating model weights.
+FastAPI validates each question and its API key. Multilingual E5 embeds the question with a `query: ` prefix, and Qdrant returns the top matching passages by cosine similarity. The pipeline puts those passages and the question into Qwen's chat template to generate an Arabic answer. The ingestion endpoint tokenizes new text, embeds it with the `passage: ` prefix, and adds the resulting chunks to the same collection.
+
+## Project Structure
+
+| Path | Contents |
+|---|---|
+| `app/main.py` | FastAPI application and model/database lifecycle |
+| `app/api/` | Routes and request/response models |
+| `app/core/` | API key authentication |
+| `app/services/` | Model loading, ingestion, retrieval, and generation |
+| `app/config.py` | Environment settings |
+| `scripts/init_db.py` | Rebuild the ARCD index into a new Qdrant directory |
+| `notebooks/` and `results/` | Training notebooks and saved evaluation results |
+| `tests/` | API and chunking tests |
+| `Dockerfile` and `compose.yaml` | Container image and local deployment configuration |
 
 ## Technologies Used
 
-- Python
+- Python 3.11
+- FastAPI, Uvicorn, Pydantic, and Pydantic Settings
 - PyTorch
 - Hugging Face Transformers
 - Hugging Face Datasets
@@ -139,7 +154,7 @@ The system was organized into four main functions:
 
 ## Evaluation Methodology
 
-The system was evaluated on 10 randomly selected questions from the ARCD validation dataset using a fixed random seed of 42.
+The system was evaluated on 10 randomly selected questions from the ARCD validation dataset using a fixed random seed of 42. The original index includes contexts from both ARCD splits, so the scores describe answer generation with that knowledge base.
 
 The generated answers were compared against their reference answers after applying Arabic text normalization.
 
@@ -248,16 +263,35 @@ A successful evaluation of a larger model would be required to quantify its impa
 
 ## Running the Project
 
-Use Python 3.11. Install the CPU build of PyTorch first, then install the project dependencies.
+### Local installation
+
+From the repository root, create a Python 3.11 virtual environment. Install the CPU build of PyTorch first, then install the project dependencies.
 
 ```bash
+python -m venv .venv
+source .venv/bin/activate
 python -m pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
 python -m pip install -r requirements.txt
 ```
 
+On Windows PowerShell, activate the environment with `.\.venv\Scripts\Activate.ps1`.
+
 ### Configure the application
 
 Copy `.env.example` to `.env` and set `API_KEY` to a secret of at least 32 characters. Generate a key with `python -c "import secrets; print(secrets.token_hex(32))"`. Keep `.env` local.
+
+| Setting | Default in `.env.example` | Purpose |
+|---|---|---|
+| `API_KEY` | Set locally | Authenticates query and ingestion requests |
+| `EMBEDDING_MODEL` | `intfloat/multilingual-e5-small` | Model used to embed passages and questions |
+| `LLM_MODEL` | `Qwen/Qwen2.5-0.5B-Instruct` | Model used to generate answers |
+| `QDRANT_PATH` | `data/qdrant_db` | Local storage directory |
+| `COLLECTION_NAME` | `arabic_rag` | Qdrant collection |
+| `TOP_K` | `3` | Number of passages retrieved per query |
+| `CHUNK_SIZE`, `CHUNK_OVERLAP` | `400`, `50` | Chunk length and overlap in tokens. Overlap must be smaller than the chunk size. |
+| `MAX_NEW_TOKENS` | `100` | Maximum length of the generated answer in tokens |
+
+Shell environment variables take precedence over `.env` settings.
 
 ### Prepare the database
 
@@ -273,19 +307,73 @@ The initializer downloads ARCD and multilingual E5, applies the notebook's Arabi
 
 To revisit the original experiments, run the numbered notebooks in order. Update the local paths in the notebooks for your machine and close any notebook Qdrant client before launching the API.
 
+### Run FastAPI locally
+
+Run the API from the repository root once the Qdrant directory is ready.
+
+```bash
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
+```
+
 ### Run with Docker Compose
 
 Install Docker with support for Linux containers and the Compose plugin. Prepare the database on the host or use an existing one before starting the container.
 
 ```bash
-docker compose up --build -d
-docker compose logs -f app
+docker compose up --build --wait --wait-timeout 900
 curl http://localhost:8000/health
 ```
 
 Compose publishes the API on `127.0.0.1:8000`. It reads settings from the shell or `.env` and mounts the host directory configured by `QDRANT_PATH` at `/app/data/qdrant_db`. Ingestion writes into that host directory. The named `hf_cache` volume retains model downloads across container restarts and rebuilds.
 
 Allow time, internet access, and sufficient disk space and RAM for the first model download and CPU inference. The API runs with one worker because local Qdrant locks its storage directory. Close local API and notebook processes that use the same database before starting Compose. Stop the service with `docker compose down`. Keep the cache volume by omitting `--volumes`.
+
+Use `docker compose logs app` to check startup or diagnose a failed health check. The default port binding is for local access. A remote deployment needs HTTPS in front of the API to protect the API key in transit.
+
+## API Reference
+
+| Method and path | API key | JSON request body | Successful response |
+|---|---|---|---|
+| `GET /` | No | — | `{"message":"Welcome to Arabic RAG Chatbot"}` |
+| `GET /health` | No | — | `{"status":"healthy"}` |
+| `POST /query` | Yes | `{"question":"ما هي عاصمة الأردن؟"}` | `{"answer":"..."}` |
+| `POST /ingest` | Yes | `{"text":"عمّان هي عاصمة الأردن."}` | `{"status":"success","chunks_added":1}` for one chunk |
+
+Pass the configured secret in the `X-API-Key` header. Protected endpoints return HTTP 401 for missing or invalid keys and HTTP 422 for invalid bodies, including blank questions or text. An unavailable database or missing collection returns HTTP 503 from `/health`. Unexpected query or ingestion failures return HTTP 500.
+
+Swagger UI is available at [localhost:8000/docs](http://localhost:8000/docs). Use **Authorize** to enter the API key, then choose an endpoint and select **Try it out**. The OpenAPI schema is available at [localhost:8000/openapi.json](http://localhost:8000/openapi.json).
+
+### Example curl requests
+
+Run these commands in Bash. The ingestion request adds a passage to the configured Qdrant collection.
+
+```bash
+curl -fsS http://localhost:8000/
+curl -fsS http://localhost:8000/health
+read -rsp "API key " API_KEY
+printf '\n'
+
+curl -fsS http://localhost:8000/query \
+  -H "X-API-Key: $API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"question":"ما هي عاصمة الأردن؟"}'
+
+curl -fsS http://localhost:8000/ingest \
+  -H "X-API-Key: $API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"text":"عمّان هي عاصمة الأردن."}'
+```
+
+## Automated Tests
+
+Install the test dependencies after installing the project requirements, then run pytest from the repository root.
+
+```bash
+python -m pip install -r requirements-test.txt
+python -m pytest
+```
+
+The suite covers health, authenticated queries and ingestion, rejected requests, and chunking. Test doubles supply embeddings and generated answers. The endpoint tests use a temporary Qdrant database and a generated test key.
 
 ## Learning Outcomes
 

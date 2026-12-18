@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Request, HTTPException, Depends
 
 from app.core.security import verify_api_key
@@ -14,6 +16,7 @@ from app.config import settings
 
 
 router = APIRouter()
+logger = logging.getLogger("uvicorn.error")
 
 
 @router.get("/health")
@@ -25,7 +28,8 @@ def health(request: Request) -> HealthResponse:
         exists = client.collection_exists(
             settings.collection_name
         )
-    except Exception:
+    except Exception as exc:
+        logger.error("Database health check failed (%s)", type(exc).__name__)
         raise HTTPException(
             status_code=503,
             detail="Database unavailable"
@@ -62,7 +66,8 @@ def query(data: QueryRequest, request: Request) -> QueryResponse:
             state.client
         )
 
-    except Exception:
+    except Exception as exc:
+        logger.error("Query failed (%s)", type(exc).__name__)
         raise HTTPException(
             status_code=500,
             detail="Failed to generate answer"
@@ -90,7 +95,8 @@ def ingest(data: IngestRequest, request: Request) -> IngestResponse:
             state.client
         )
 
-    except Exception:
+    except Exception as exc:
+        logger.error("Ingestion failed (%s)", type(exc).__name__)
         raise HTTPException(
             status_code=500,
             detail="Failed to ingest text"
@@ -99,6 +105,4 @@ def ingest(data: IngestRequest, request: Request) -> IngestResponse:
     return IngestResponse(
         status="success",
         chunks_added=chunks_added
-    )    
-
-   
+    )
